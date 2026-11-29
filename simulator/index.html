@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>AI副业回本概率模拟器</title>
+    <link rel="stylesheet" href="./app.css">
+  </head>
+  <body>
+    <div id="app">
+      <section class="page is-active" data-page="home">
+        <header class="hero">
+          <div class="hero-icon" aria-hidden="true">∑</div>
+          <h1 class="hero-title">AI副业回本概率模拟器</h1>
+          <p class="hero-desc">不算平均数，跑 1 万次蒙特卡洛，看看到底几天能回本</p>
+        </header>
+
+        <div class="panel">
+          <label class="field">
+            <span class="field-label">已花金额（元）</span>
+            <input id="spentInput" class="field-input" type="number" inputmode="decimal" min="0" step="0.01" placeholder="比如 351" />
+          </label>
+          <label class="field">
+            <span class="field-label">商品单价（元）</span>
+            <input id="priceInput" class="field-input" type="number" inputmode="decimal" min="0" step="0.01" placeholder="比如 10" />
+          </label>
+
+          <div class="field">
+            <span class="field-label">销售渠道（平台真费率）</span>
+            <div class="seg" id="channelSeg">
+              <button class="seg-btn" type="button" data-channel="gumroad">Gumroad</button>
+              <button class="seg-btn" type="button" data-channel="fiverr">Fiverr</button>
+            </div>
+            <p id="feeLine" class="field-note"></p>
+          </div>
+
+          <label class="field">
+            <span class="field-label">日均浏览量</span>
+            <input id="viewsInput" class="field-input" type="number" inputmode="decimal" min="0" step="0.1" placeholder="比如 1.7" />
+          </label>
+          <label class="field">
+            <span class="field-label">转化率（%：100 个浏览里有几个人下单）</span>
+            <input id="convInput" class="field-input" type="number" inputmode="decimal" min="0" max="100" step="0.1" placeholder="比如 2" />
+          </label>
+
+          <div class="field-row">
+            <label class="field field-half">
+              <span class="field-label">模拟天数上限</span>
+              <input id="horizonInput" class="field-input" type="number" inputmode="numeric" min="30" max="1095" step="1" placeholder="365" />
+            </label>
+            <label class="field field-half">
+              <span class="field-label">美元汇率（元/$）</span>
+              <input id="rateInput" class="field-input" type="number" inputmode="decimal" min="0" step="0.01" placeholder="7.0" />
+            </label>
+          </div>
+          <label class="field">
+            <span class="field-label">随机种子（同一种子 = 同一结果，可复现）</span>
+            <input id="seedInput" class="field-input" type="number" inputmode="numeric" min="1" step="1" placeholder="20261129" />
+          </label>
+
+          <button id="runBtn" class="btn btn-primary" type="button">跑 10,000 次模拟</button>
+          <p id="hint" class="hint">填好就自动跑，不用点按钮</p>
+        </div>
+
+        <div id="resultPanel" class="panel" hidden>
+          <p id="verdict" class="verdict"></p>
+
+          <div class="prob-row">
+            <div class="prob-card">
+              <div class="prob-num" id="p30Out">—</div>
+              <div class="prob-label">30 天内回本</div>
+            </div>
+            <div class="prob-card">
+              <div class="prob-num" id="p60Out">—</div>
+              <div class="prob-label">60 天内回本</div>
+            </div>
+            <div class="prob-card">
+              <div class="prob-num" id="p90Out">—</div>
+              <div class="prob-label">90 天内回本</div>
+            </div>
+          </div>
+
+          <div class="stat-list">
+            <p class="stat-line">中位回本天数（P50）：<span id="p50Out" class="stat-num">—</span></p>
+            <p class="stat-line">90% 的情况（P90）：<span id="p90daysOut" class="stat-num">—</span></p>
+            <p class="stat-line">最慢一次回本：<span id="worstOut" class="stat-num">—</span></p>
+            <p class="stat-line">期望每天净赚：<span id="netDayOut" class="stat-num">—</span></p>
+            <p class="stat-line">每单净收入：<span id="netSaleOut" class="stat-num">—</span></p>
+            <p class="stat-line">期望每天订单：<span id="lambdaOut" class="stat-num">—</span></p>
+          </div>
+
+          <div class="hist-wrap">
+            <p class="hist-title">回本天数分布（1 万次模拟）</p>
+            <canvas id="histCanvas" width="600" height="230"></canvas>
+            <p class="hist-legend">每柱 = 30 天；最右柱 = 到上限还没回本</p>
+          </div>
+
+          <p id="modelNote" class="model-note"></p>
+        </div>
+
+        <div id="warnPanel" class="panel warn-panel" hidden>
+          <p id="warnText" class="warn-text"></p>
+        </div>
+
+        <button id="resetBtn" class="btn btn-ghost" type="button">清空重算</button>
+
+        <footer class="foot">
+          <p>每天订单数 ~ Poisson(浏览 × 转化) · 1 万次模拟 · 数据只保存在本机，不联网 · muse新手村</p>
+        </footer>
+      </section>
+    </div>
+
+    <div class="toast" id="toast" hidden></div>
+
+    <!-- 脚本必须外置（容器 CSP 禁止内联脚本与行内事件）。
+         开发/构建期保持 type="module"，Vite 才能把 import 打包进单文件；
+         打包时由脚手架自动重建为经典脚本（容器离线加载 module 解析不可靠）。 -->
+      <script src="./app.js"></script>
+  </body>
+</html>
